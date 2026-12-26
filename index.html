@@ -235,6 +235,13 @@ nav.tab a[data-active="true"]{color:var(--accent)}
   text-transform:uppercase;letter-spacing:.04em;margin-bottom:5px}
 .field input,.field select,.field textarea{width:100%}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.meta-bar{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+.meta-bar .t{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta-bar .s{color:var(--muted);font-weight:500}
+.meta-bar .chev{color:var(--muted);font-size:12px;transition:transform .15s}
+.meta-bar[data-open="true"] .chev{transform:rotate(180deg)}
+.meta-body{margin-top:12px}
+.card.meta{padding:12px 14px}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 
 /* ----- Stats ----- */
@@ -2032,8 +2039,12 @@ __M["views/pr_flash.js"] = { celebratePR };
  * via the provided onChange callback, and returns HTML + binding fn.
  * ===================================================================== */
 
-const { esc, toast, confirm2, debounce, fmtCardioSet } = __M["lib/dom.js"];
+const { esc, toast, confirm2, debounce, fmtCardioSet, SL } = __M["lib/dom.js"];
 const { newExercise, newCardioExercise, newSet, newCardioSet, isCardio, setHasData, cardioKm, programExerciseNames, alternativesFor } = __M["state/schema.js"];
+
+/* Meta card (date/type/duration/bodyweight) is collapsed to one line while
+ * training — the first exercise should be on screen immediately. */
+let _metaOpenFor = null; // session id whose meta card is expanded
 const { canonical } = __M["state/normalize.js"];
 const { attachAutocomplete, buildCandidates } = __M["lib/autocomplete.js"];
 const { timer } = __M["lib/timer.js"];
@@ -2066,20 +2077,32 @@ function renderEditor(container, session, opts) {
 function render(container, session, candidates, prIdx, opts, onChange) {
   let html = '';
 
-  /* meta block */
-  html += `<div class="card">
-    <div class="grid2">
-      <div class="field"><label>Datum</label>
-        <input type="date" data-bind="date" value="${esc(session.date)}"></div>
-      <div class="field"><label>Trajanje (min)</label>
-        <input type="number" inputmode="numeric" data-bind="durationMin"
-          value="${session.durationMin ?? ''}" placeholder="auto"></div>
+  /* meta block — one line, expands on tap */
+  const metaOpen = _metaOpenFor === session.id || !session.type;
+  const d = new Date(session.date + 'T00:00:00');
+  const dateShort = isNaN(d) ? session.date : `${SL.days[d.getDay()]}, ${d.getDate()}. ${d.getMonth() + 1}.`;
+  const bits = [dateShort, session.type || 'brez tipa'];
+  if (session.durationMin) bits.push(`${session.durationMin} min`);
+  if (session.bodyweight) bits.push(`${session.bodyweight} kg`);
+  html += `<div class="card meta">
+    <div class="meta-bar" data-meta-toggle data-open="${metaOpen}">
+      <div class="t">${esc(bits[0])} <span class="s">· ${bits.slice(1).map(esc).join(' · ')}</span></div>
+      <span class="chev">▼</span>
     </div>
-    <div class="field"><label>Tip treninga</label>
-      <input type="text" data-bind="type" value="${esc(session.type || '')}"></div>
-    <div class="field"><label>Telesna teža (kg, neobv.)</label>
-      <input type="number" step="0.1" inputmode="decimal" data-bind="bodyweight"
-        value="${session.bodyweight ?? ''}" placeholder="–"></div>
+    <div class="meta-body" ${metaOpen ? '' : 'hidden'}>
+      <div class="grid2">
+        <div class="field"><label>Datum</label>
+          <input type="date" data-bind="date" value="${esc(session.date)}"></div>
+        <div class="field"><label>Trajanje (min)</label>
+          <input type="number" inputmode="numeric" data-bind="durationMin"
+            value="${session.durationMin ?? ''}" placeholder="auto"></div>
+      </div>
+      <div class="field"><label>Tip treninga</label>
+        <input type="text" data-bind="type" value="${esc(session.type || '')}"></div>
+      <div class="field"><label>Telesna teža (kg, neobv.)</label>
+        <input type="number" step="0.1" inputmode="decimal" data-bind="bodyweight"
+          value="${session.bodyweight ?? ''}" placeholder="–"></div>
+    </div>
   </div>`;
 
   /* exercises */
@@ -2228,6 +2251,15 @@ function openSwapSheet(currentName, alts, sessions, excludeId, onPick) {
 
 function bind(container, session, candidates, prIdx, opts, onChange) {
   const touch = () => { session.updatedAt = Date.now(); onChange(session); };
+
+  /* meta card open/close */
+  const metaBar = container.querySelector('[data-meta-toggle]');
+  if (metaBar) metaBar.addEventListener('click', () => {
+    const open = metaBar.dataset.open !== 'true';
+    _metaOpenFor = open ? session.id : null;
+    metaBar.dataset.open = open;
+    container.querySelector('.meta-body').hidden = !open;
+  });
 
   /* metadata text/number/date */
   container.querySelectorAll('[data-bind]').forEach(inp => {
@@ -3598,7 +3630,7 @@ const { store } = __M["state/store.js"];
 const { KEYS, BUILTIN_PROGRAMS, DEFAULT_PROGRAM, currentProgramKey } = __M["state/schema.js"];
 const { GistAdapter } = __M["sync/gist.js"];
 const { mountTimerBar } = __M["lib/timer.js"];
-const { toast, fmtDate } = __M["lib/dom.js"];
+const { toast, fmtDate, confirm2 } = __M["lib/dom.js"];
 
 // views
 const home = __M["views/home.js"];
@@ -3629,6 +3661,7 @@ const router = {
       );
     });
     rerender();
+    updateDraftBanner();
     window.scrollTo(0, 0);
   },
 };
@@ -3662,8 +3695,8 @@ function updateDraftBanner() {
     <button id="dResume">Nadaljuj</button>
     <button id="dDiscard" style="background:rgba(0,0,0,.3)">×</button>`;
   el.querySelector('#dResume').onclick = () => router.go('active');
-  el.querySelector('#dDiscard').onclick = () => {
-    if (!confirm('Zavrži osnutek?')) return;
+  el.querySelector('#dDiscard').onclick = async () => {
+    if (!await confirm2('Zavržem nedokončan trening? Podatki bodo izgubljeni.')) return;
     store.update(s => { s.draft = null; });
   };
 }
