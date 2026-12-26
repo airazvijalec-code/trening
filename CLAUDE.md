@@ -18,7 +18,7 @@ Poleg nje so v korenu samo datoteke, ki jih PWA nujno rabi kot ločene: `sw.js` 
 | `lib/onerm.js` | e1RM (Epley/Brzycki/Lombardi — mediana) |
 | `lib/chart.js` | inline SVG line/bar grafi (500×200) |
 | `lib/autocomplete.js`, `lib/pr.js`, `lib/timer.js` | predlogi imen vaj, PR detekcija, rest timer |
-| `views/*` | home, new, active (editor seje; gumb ⇄ odpre `openSwapSheet` z zamenjavami iz `ALTERNATIVES`), history, detail, progress, report, settings, pr_flash |
+| `views/*` | home, new, active (editor seje: zložena meta kartica, "Prej" prepiše vrednosti, ±2,5 kg, gumb ⇄ → `openSwapSheet`, ročaj ⋮⋮ → vlek s Pointer Events ali `openMoveSheet`), history, detail, progress, report, settings, pr_flash |
 | `main.js` | router (in-memory, brez URL), draft banner, sync badge, `init()`, registracija SW, `?p=` → KEYS.PROGRAM + izbira `manifest-<ključ>.json` |
 | `sw.js` (ločena datoteka) | offline: aplikacija cache-first + osvežitev v ozadju, GitHub API samo mreža, Google Fonts cache-first; cache `trening-vN` — `VERSION` dvigni, ko spremeniš `APP_SHELL` |
 
