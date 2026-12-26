@@ -274,6 +274,15 @@ nav.tab a[data-active="true"]{color:var(--accent)}
 .stat .l{font-size:10px;color:var(--muted);text-transform:uppercase;
   letter-spacing:.04em;font-weight:700;margin-top:2px}
 .empty{color:var(--muted);text-align:center;padding:30px 10px}
+.next-card{border-color:var(--accent);background:linear-gradient(160deg,#2a1a12,var(--panel))}
+.next-card .nm{font-size:20px;font-weight:800;margin-top:4px}
+.walk-week{display:flex;justify-content:space-between;gap:6px;margin-top:10px}
+.walk-day{flex:1;text-align:center}
+.walk-day .dot{width:28px;height:28px;border-radius:50%;margin:0 auto 4px;background:var(--panel3);
+  border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:var(--muted)}
+.walk-day.done .dot{background:#f59e0b;border-color:#f59e0b;color:#000}
+.walk-day.today .dot{border-color:var(--txt)}
+.walk-day .l{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase}
 
 /* ----- Charts ----- */
 .chart-wrap{background:var(--panel2);border:1px solid var(--line);border-radius:12px;
@@ -3095,7 +3104,36 @@ __M["views/active.js"] = { startNew, startFromTemplate, repeatFrom, render };
 const { store } = __M["state/store.js"];
 const { esc, fmtDate, SL } = __M["lib/dom.js"];
 const { buildPRIndex } = __M["lib/pr.js"];
-const { builtinProgramLabel } = __M["state/schema.js"];
+const { builtinProgramLabel, builtinTemplates } = __M["state/schema.js"];
+const { startFromTemplate } = __M["views/active.js"];
+
+/** Next workout in the program's rotation, judged by the last logged type. */
+function nextTemplate(sessions) {
+  const tpl = builtinTemplates().filter(t => !t.rest);
+  if (!tpl.length) return null;
+  const names = tpl.map(t => t.name);
+  const sorted = [...sessions].sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
+  const last = sorted.find(s => names.includes(s.type));
+  if (!last) return tpl[0];
+  return tpl[(names.indexOf(last.type) + 1) % tpl.length];
+}
+
+/** Cardio minutes per day of the current Mon–Sun week. */
+function walkWeek(sessions) {
+  const now = new Date(); const dow = (now.getDay() + 6) % 7; // Mon = 0
+  const mon = new Date(now); mon.setDate(now.getDate() - dow); mon.setHours(0, 0, 0, 0);
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const days = Array.from({ length: 7 }, (_, k) => { const d = new Date(mon); d.setDate(mon.getDate() + k); return { date: iso(d), min: 0, today: k === dow }; });
+  for (const s of sessions) {
+    const day = days.find(d => d.date === s.date); if (!day) continue;
+    for (const e of (s.exercises || [])) if (e.kind === 'cardio')
+      for (const st of (e.sets || [])) day.min += Number(st.durationMin) || 0;
+  }
+  return days;
+}
+
+/** "Bench Press (Barbell)" → "Bench Press" for compact lists. */
+function shortName(n) { const i = n.indexOf(' ('); return i > 0 ? n.slice(0, i) : n; }
 
 function render(container, router) {
   const data = store.state;
@@ -3119,6 +3157,39 @@ function render(container, router) {
   /* big new workout button */
   html += `<button class="btn" data-go="new" style="margin-bottom:14px;font-size:17px;padding:18px">
     ＋ Nov trening</button>`;
+
+  /* next workout in the rotation */
+  const nxt = nextTemplate(data.sessions);
+  if (nxt) {
+    const lift = nxt.exercises.filter(e => e[3] !== 'cardio');
+    const sets = lift.reduce((a, e) => a + e[1], 0);
+    html += `<div class="card next-card">
+      <div class="spread">
+        <h2 style="margin:0">Naslednji trening</h2>
+        <span class="muted" style="font-size:12px">${data.draft ? 'osnutek v teku' : 'po vrsti'}</span>
+      </div>
+      <div class="nm">${esc(nxt.name)}</div>
+      <div class="muted" style="font-size:13px;margin-top:2px">${lift.length} vaj · ${sets} serij · ${lift.slice(0, 3).map(e => esc(shortName(e[0]))).join(', ')}…</div>
+      <button class="btn" data-start-next style="margin-top:12px">${data.draft ? 'Nadaljuj trening' : '▶ Začni ' + esc(nxt.name)}</button>
+    </div>`;
+  }
+
+  /* walking: one dot per day of this week */
+  const week = walkWeek(data.sessions);
+  const walkMin = week.reduce((a, d) => a + d.min, 0), walkDays = week.filter(d => d.min > 0).length;
+  const walkTpl = builtinTemplates().find(t => t.rest);
+  html += `<div class="card">
+    <div class="spread">
+      <h2 style="margin:0">Hoja ta teden</h2>
+      <span class="muted" style="font-size:12px">${walkDays}/7 dni · ${Math.round(walkMin)} min</span>
+    </div>
+    <div class="walk-week">${week.map((d, k) => `
+      <div class="walk-day ${d.min > 0 ? 'done' : ''} ${d.today ? 'today' : ''}">
+        <div class="dot">${d.min > 0 ? Math.round(d.min) : ''}</div>
+        <div class="l">${['po','to','sr','če','pe','so','ne'][k]}</div>
+      </div>`).join('')}</div>
+    ${walkTpl ? `<button class="btn ghost sm" data-start-walk style="margin-top:12px">＋ Hoja</button>` : ''}
+  </div>`;
 
   html += `<button class="btn ghost" data-go="report" style="margin-bottom:14px;gap:8px">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>Tedensko poročilo</button>`;
@@ -3161,6 +3232,14 @@ function render(container, router) {
   /* events */
   container.querySelectorAll('[data-go]').forEach(b =>
     b.addEventListener('click', () => router.go(b.dataset.go)));
+  container.querySelector('[data-start-next]')?.addEventListener('click', () => {
+    if (!store.state.draft && nxt) startFromTemplate(nxt);
+    router.go('active');
+  });
+  container.querySelector('[data-start-walk]')?.addEventListener('click', () => {
+    if (!store.state.draft && walkTpl) startFromTemplate(walkTpl);
+    router.go('active');
+  });
   container.querySelectorAll('[data-detail]').forEach(b =>
     b.addEventListener('click', () => router.go('detail', b.dataset.detail)));
 }
@@ -3227,7 +3306,7 @@ function render(container, router) {
     const col = GROUP_COLOR[t.group] || 'var(--accent)';
     html += `<button class="tpl-card" data-builtin="${i}" style="border-left:3px solid ${col}">
       <h3>${esc(t.name)}</h3>
-      <div class="ex-count">${t.exercises.length} vaj · ${setCount} serij</div>
+      <div class="ex-count">${t.rest ? esc(t.exercises[0][2]) : `${t.exercises.filter(e => e[3] !== 'cardio').length} vaj · ${setCount} serij`}</div>
     </button>`;
   });
   html += `</div></div>`;
