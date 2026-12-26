@@ -138,6 +138,8 @@ main{max-width:560px;margin:0 auto;padding:16px}
 .badge{display:inline-block;padding:2px 7px;border-radius:6px;font-size:11px;
   font-weight:700;letter-spacing:.02em}
 .badge.rpe{background:var(--panel2);color:var(--txt);border:1px solid var(--line)}
+.rpe-lo{color:var(--good)}.rpe-mid{color:var(--warn)}.rpe-hi{color:var(--bad)}
+.badge.rpe.rpe-lo{border-color:var(--good)}.badge.rpe.rpe-mid{border-color:var(--warn)}.badge.rpe.rpe-hi{border-color:var(--bad)}
 .badge.pr{background:linear-gradient(135deg,#ff5722,#ffab91);color:#fff;
   box-shadow:0 0 8px rgba(255,87,34,.35)}
 
@@ -3390,9 +3392,14 @@ __M["views/new.js"] = { render };
 
 const { store } = __M["state/store.js"];
 const { esc, SL } = __M["lib/dom.js"];
+const { builtinTemplates } = __M["state/schema.js"];
 
 let _query = '';
-let _typeFilter = ''; // empty = all
+let _typeFilter = ''; // empty = all; '__other' = types not in the current program
+let _showOther = false;
+
+/** RPE badge colour: ≤5 easy, 6–7 moderate, 8+ hard. */
+function rpeClass(r) { return !r ? '' : r <= 5 ? 'rpe-lo' : r <= 7 ? 'rpe-mid' : 'rpe-hi'; }
 
 function render(container, router) {
   document.getElementById('title').textContent = 'Zgodovina';
@@ -3404,18 +3411,31 @@ function render(container, router) {
     return;
   }
 
-  const types = Array.from(new Set(ss.map(s => s.type).filter(Boolean)));
+  const used = new Set(ss.map(s => s.type).filter(Boolean));
+  // Primary chips: current program's types + anything used in the last 30 days (max 6); rest under "Drugo".
+  const cut = new Date(); cut.setDate(cut.getDate() - 30);
+  const cutISO = cut.toISOString().slice(0, 10);
+  const recent = [...new Set(ss.filter(s => s.type && s.date >= cutISO).map(s => s.type))];
+  const programTypes = [...new Set([...builtinTemplates().map(t => t.name).filter(t => used.has(t)), ...recent])].slice(0, 6);
+  const otherTypes = [...used].filter(t => !programTypes.includes(t));
+  const chip = (t, label) => `<button class="chip" data-type="${esc(t)}" data-active="${_typeFilter===t}">${esc(label)}</button>`;
 
   let html = `<div class="filter-row">
     <input id="histQ" type="search" placeholder="Iskanje (vaja, opomba…)" value="${esc(_query)}">
   </div>
-  <div class="row wrap" style="gap:6px;margin-bottom:12px">
-    <button class="chip" data-type="" data-active="${_typeFilter===''}">Vse</button>
-    ${types.map(t => `<button class="chip" data-type="${esc(t)}" data-active="${_typeFilter===t}">${esc(t)}</button>`).join('')}
-  </div>`;
+  <div class="row wrap" style="gap:6px;margin-bottom:${_showOther ? 6 : 12}px">
+    ${chip('', 'Vse')}
+    ${programTypes.map(t => chip(t, t)).join('')}
+    ${otherTypes.length ? `<button class="chip" data-other data-active="${_showOther || _typeFilter === '__other' || otherTypes.includes(_typeFilter)}">Drugo ${_showOther ? '▴' : '▾'}</button>` : ''}
+  </div>
+  ${_showOther && otherTypes.length ? `<div class="row wrap" style="gap:6px;margin-bottom:12px;padding-left:6px;border-left:2px solid var(--line)">
+    ${chip('__other', 'Vse drugo')}
+    ${otherTypes.map(t => chip(t, t)).join('')}
+  </div>` : ''}`;
 
   const filtered = ss.filter(s => {
-    if (_typeFilter && s.type !== _typeFilter) return false;
+    if (_typeFilter === '__other') { if (!s.type || programTypes.includes(s.type)) return false; }
+    else if (_typeFilter && s.type !== _typeFilter) return false;
     if (_query) {
       const q = _query.toLowerCase();
       const inHay =
@@ -3456,6 +3476,11 @@ function render(container, router) {
     _typeFilter = c.dataset.type;
     render(container, router);
   }));
+  container.querySelector('[data-other]')?.addEventListener('click', () => {
+    _showOther = !_showOther;
+    if (!_showOther && (_typeFilter === '__other' || otherTypes.includes(_typeFilter))) _typeFilter = '';
+    render(container, router);
+  });
   container.querySelectorAll('[data-detail]').forEach(b => b.addEventListener('click', () =>
     router.go('detail', b.dataset.detail)));
 }
@@ -3466,12 +3491,12 @@ function sessionRow(s) {
     <div class="when"><div class="d">${d.getDate()}</div><div class="m">${SL.months[d.getMonth()]}</div></div>
     <div class="body">
       <div class="ttl">${esc(s.type || '?')}</div>
-      <div class="meta">${s.exercises?.length||0} vaj · ${s.durationMin||'?'} min · RPE ${s.rpe||'?'}</div>
+      <div class="meta">${s.exercises?.length||0} vaj · ${s.durationMin||'?'} min · <span class="${rpeClass(s.rpe)}">RPE ${s.rpe||'?'}</span></div>
     </div>
   </div>`;
 }
 
-__M["views/history.js"] = { render };
+__M["views/history.js"] = { render, rpeClass };
 }
 /* views/detail.js */
 {
@@ -3614,9 +3639,11 @@ const { estimate1RM, exerciseVolume } = __M["lib/onerm.js"];
 const { lineChart, barChart } = __M["lib/chart.js"];
 const { buildCandidates, attachAutocomplete } = __M["lib/autocomplete.js"];
 const { programExerciseNames } = __M["state/schema.js"];
+const { libraryEntry, LIBRARY_GROUPS } = __M["lib/exercises.js"];
+const { rpeClass } = __M["views/history.js"];
 
 let _selCanonical = '';
-let _mode = 'top'; // 'top' | 'e1rm' | 'volume'
+let _mode = 'top'; // 'top' | 'e1rm' | 'volume' | 'reps'
 let _renaming = false;
 
 function render(container, router) {
@@ -3634,22 +3661,31 @@ function render(container, router) {
       if (!c) continue;
       const slot = byEx[c] || (byEx[c] = { name: e.name, points: [] });
       slot.name = e.name; // keep most recent display name
-      let topW = 0, topReps = 0, vol = 0;
+      let topW = 0, topReps = 0, vol = 0, maxReps = 0, totalReps = 0, any = false;
       for (const x of (e.sets || [])) {
         const w = Number(x.weight) || 0, r = Number(x.reps) || 0;
-        vol += w * r;
-        if (w > topW) { topW = w; topReps = r; }
+        if (!w && !r) continue;
+        any = true;
+        vol += w * r; totalReps += r;
+        if (r > maxReps) maxReps = r;
+        if (w > topW || (w === topW && r > topReps)) { topW = w; topReps = r; }
       }
+      if (!any) continue; // nothing logged for this exercise that day
       slot.points.push({
-        date: s.date, weight: topW, reps: topReps,
+        date: s.date, weight: topW, reps: topReps, maxReps, totalReps,
         e1rm: estimate1RM(topW, topReps) || 0,
         volume: vol, rpe: s.rpe,
       });
     }
   }
+  // Bodyweight exercises (pull ups, dips, planks…): never a weight → reps chart.
+  for (const v of Object.values(byEx)) v.bodyweight = !v.points.some(p => p.weight > 0);
   const names = Object.entries(byEx)
-    .filter(([, v]) => v.points.some(p => p.weight > 0 || p.volume > 0))
+    .filter(([, v]) => v.points.length)
     .sort(([, a], [, b]) => a.name.localeCompare(b.name));
+  // Group the picker by muscle group (library), unknown names last.
+  const groupOf = n => libraryEntry(n)?.group || 'Drugo';
+  const grouped = [...LIBRARY_GROUPS, 'Drugo'].map(g => [g, names.filter(([, v]) => groupOf(v.name) === g)]).filter(([, l]) => l.length);
 
   if (!names.length) {
     container.innerHTML = `<div class="card empty">Ni dovolj podatkov za graf.</div>`;
@@ -3658,14 +3694,17 @@ function render(container, router) {
 
   if (!_selCanonical || !byEx[_selCanonical]) _selCanonical = names[0][0];
   const data = byEx[_selCanonical].points;
+  const bw = byEx[_selCanonical].bodyweight;
+  if (bw && _mode !== 'reps') _mode = 'reps';
+  if (!bw && _mode === 'reps') _mode = 'top';
 
   const curName = byEx[_selCanonical].name;
   let html = `<div class="card">
     <div class="field">
       <label>Vaja</label>
-      <select id="exSel">${names.map(([c, v]) =>
+      <select id="exSel">${grouped.map(([g, list]) => `<optgroup label="${esc(g)}">${list.map(([c, v]) =>
         `<option value="${esc(c)}" ${c===_selCanonical?'selected':''}>${esc(v.name)}</option>`
-      ).join('')}</select>
+      ).join('')}</optgroup>`).join('')}</select>
     </div>
     ${_renaming ? `
     <div class="field">
@@ -3677,10 +3716,11 @@ function render(container, router) {
       </div>
     </div>` : `
     <button class="btn ghost sm" data-rename style="margin-bottom:10px">✎ Preimenuj / združi vajo</button>`}
-    <div class="chart-tabs">
+    <div class="chart-tabs">${bw ? `
+      <button data-mode="reps" data-active="true">Ponovitve</button>` : `
       <button data-mode="top" data-active="${_mode==='top'}">Top teža</button>
       <button data-mode="e1rm" data-active="${_mode==='e1rm'}">Ocenjen 1RM</button>
-      <button data-mode="volume" data-active="${_mode==='volume'}">Volumen</button>
+      <button data-mode="volume" data-active="${_mode==='volume'}">Volumen</button>`}
     </div>
   </div>`;
 
@@ -3689,9 +3729,14 @@ function render(container, router) {
   const prev = data[data.length - 2] || {};
   const peakW = data.reduce((a, b) => b.weight > (a.weight||0) ? b : a, {});
   const peakE = data.reduce((a, b) => b.e1rm > (a.e1rm||0) ? b : a, {});
-  const delta = (last.weight || 0) - (prev.weight || 0);
+  const peakR = data.reduce((a, b) => b.maxReps > (a.maxReps||0) ? b : a, {});
+  const delta = bw ? (last.maxReps || 0) - (prev.maxReps || 0) : (last.weight || 0) - (prev.weight || 0);
 
-  html += `<div class="stat-grid">
+  html += bw ? `<div class="stat-grid">
+    <div class="stat"><div class="v">${peakR.maxReps||'–'}</div><div class="l">PR (pon. v seriji)</div></div>
+    <div class="stat"><div class="v">${last.totalReps||'–'}</div><div class="l">zadnjič skupaj</div></div>
+    <div class="stat"><div class="v" style="color:${delta>0?'var(--good)':delta<0?'var(--bad)':'var(--txt)'}">${delta>0?'+':''}${delta||0}</div><div class="l">vs prej</div></div>
+  </div>` : `<div class="stat-grid">
     <div class="stat"><div class="v">${peakW.weight||'–'}<span style="font-size:12px">kg</span></div><div class="l">PR (teža)</div></div>
     <div class="stat"><div class="v">${peakE.e1rm ? peakE.e1rm.toFixed(0) : '–'}<span style="font-size:12px">kg</span></div><div class="l">PR (1RM)</div></div>
     <div class="stat"><div class="v" style="color:${delta>0?'var(--good)':delta<0?'var(--bad)':'var(--txt)'}">${delta>0?'+':''}${delta||0}</div><div class="l">vs prej</div></div>
@@ -3699,7 +3744,8 @@ function render(container, router) {
 
   /* chart */
   let chartData;
-  if (_mode === 'top')        chartData = data.map(d => ({ x: d.date, y: d.weight }));
+  if (_mode === 'reps')       chartData = data.map(d => ({ x: d.date, y: d.maxReps }));
+  else if (_mode === 'top')   chartData = data.map(d => ({ x: d.date, y: d.weight }));
   else if (_mode === 'e1rm')  chartData = data.map(d => ({ x: d.date, y: d.e1rm }));
   else                        chartData = data.map(d => ({ x: d.date, y: d.volume }));
   chartData = chartData.filter(d => d.y > 0);
@@ -3711,13 +3757,17 @@ function render(container, router) {
   /* table */
   html += `<div class="card"><h2>Zgodovina vaje</h2>`;
   for (const d of [...data].reverse()) {
-    const isPR = d === peakW;
+    const isPR = bw ? (d === peakR) : (d === peakW);
+    const ttl = d.weight > 0 ? `${d.reps ?? '–'} × ${d.weight} kg` : `${d.maxReps} pon. (skupaj ${d.totalReps})`;
+    const meta = d.weight > 0
+      ? `${d.date} · 1RM ≈ ${d.e1rm.toFixed(0)} · vol ${d.volume.toFixed(0)}`
+      : `${d.date} · lastna teža`;
     html += `<div class="sess-row" style="cursor:default">
       <div class="when"><div class="d">${new Date(d.date).getDate()}</div>
         <div class="m">${SL.months[new Date(d.date).getMonth()]}</div></div>
       <div class="body">
-        <div class="ttl">${d.reps ?? '–'} × ${d.weight} kg</div>
-        <div class="meta">${d.date} · 1RM ≈ ${d.e1rm.toFixed(0)} · vol ${d.volume.toFixed(0)} · RPE ${d.rpe||'–'}</div>
+        <div class="ttl">${ttl}</div>
+        <div class="meta">${meta} · <span class="${rpeClass(d.rpe)}">RPE ${d.rpe||'–'}</span></div>
       </div>
       ${isPR ? '<span class="badge pr">★ PR</span>' : ''}
     </div>`;
