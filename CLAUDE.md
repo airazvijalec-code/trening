@@ -11,20 +11,21 @@ Poleg nje so v korenu samo datoteke, ki jih PWA nujno rabi kot ločene: `sw.js` 
 | Modul | Odgovornost |
 |---|---|
 | `state/normalize.js` | kanonična imena vaj (lowercase, brez šumnikov), Levenshtein fuzzy match |
-| `state/schema.js` | schema v4 (v4 = enkratna združitev starih imen vaj prek `LEGACY_NAME_MAP`), migracije, `uid()`, kardio helperji (`isCardio`, `setHasData`, `cardioKm`), `ALTERNATIVES` + `alternativesFor()` (zamenjave za gumb ⇄ v treningu), vgrajeni programi `BUILTIN_PROGRAMS` (`alen` = 6-dnevni PPL, `mirela` = celo telo 3+1); aktivni program določi namestitvena povezava `index.html?p=<ključ>` (glej `main.js`) |
+| `state/schema.js` | schema v5 (v4/v5 = enkratni združitvi starih imen vaj prek `LEGACY_NAME_MAP` in `LEGACY_NAME_MAP_V5`), migracije, `uid()`, kardio helperji (`isCardio`, `setHasData`, `cardioKm`), `ALTERNATIVES` + `alternativesFor()` (zamenjave za gumb ⇄ v treningu), vgrajeni programi `BUILTIN_PROGRAMS` (`alen` = 6-dnevni PPL, `mirela` = celo telo 3+1); aktivni program določi namestitvena povezava `index.html?p=<ključ>` (glej `main.js`) |
 | `state/store.js` | `Store` — edini vir resnice; autosave v localStorage (300 ms debounce); sync scheduling (2 s); `mergeStates` (last-write-wins po seji); varovalke: pred vsakim zapisom združi novejše stanje druge odprte kopije (`_absorbNewer`), ob vrnitvi v ospredje `refreshFromStorage()`, varnostna kopija `KEYS.BACKUP` (`_backup` se nikoli ne skrči, `restoreBackup`), `connectGist(id)` |
 | `sync/gist.js` | backup v zaseben GitHub Gist (PAT s scope `gist`, datoteka `trening.json`) |
 | `lib/dom.js` | `esc`, `toast`, `confirm2`, `debounce`, datumi sl-SI |
 | `lib/onerm.js` | e1RM (Epley/Brzycki/Lombardi — mediana) |
 | `lib/chart.js` | inline SVG line/bar grafi (500×200) |
-| `lib/autocomplete.js`, `lib/pr.js`, `lib/timer.js` | predlogi imen vaj, PR detekcija, rest timer |
+| `lib/exercises.js` | knjižnica ~90 vaj (`EXERCISE_LIBRARY`: ime EN, skupina, oprema, opis SL, kind) — opisni sloj; predlogi iščejo tudi po skupini/opisu |
+| `lib/autocomplete.js`, `lib/pr.js`, `lib/timer.js` | predlogi imen vaj (zgodovina + program + knjižnica, opis pod imenom), PR detekcija, rest timer |
 | `views/*` | home, new, active (editor seje: zložena meta kartica, "Prej" prepiše vrednosti, ±2,5 kg, gumb ⇄ → `openSwapSheet`, ročaj ⋮⋮ → vlek s Pointer Events ali `openMoveSheet`), history, detail, progress, report, settings, pr_flash |
 | `main.js` | router (in-memory, brez URL), draft banner, sync badge, `init()`, registracija SW, `?p=` → KEYS.PROGRAM + izbira `manifest-<ključ>.json` |
 | `sw.js` (ločena datoteka) | offline: aplikacija cache-first + osvežitev v ozadju, GitHub API samo mreža, Google Fonts cache-first; cache `trening-vN` — `VERSION` dvigni, ko spremeniš `APP_SHELL` |
 
-## Podatkovni model (v4)
+## Podatkovni model (v5)
 
-- localStorage: `trening_data_v2` (stanje; ime ključa ostaja, polje `version` je 4), `trening_gist_token` (PAT — se NIKOLI ne sinhronizira), `trening_program` (ključ vgrajenega programa za to napravo — se NIKOLI ne sinhronizira, preživi "Pobriši vse"), `trening_data_backup` (zadnje dobro stanje; osveži se ob zagonu in pred uvozom/brisanjem, nikoli z manj sejami, razen pred uvozom/brisanjem).
+- localStorage: `trening_data_v2` (stanje; ime ključa ostaja, polje `version` je 5), `trening_gist_token` (PAT — se NIKOLI ne sinhronizira), `trening_program` (ključ vgrajenega programa za to napravo — se NIKOLI ne sinhronizira, preživi "Pobriši vse"), `trening_data_backup` (zadnje dobro stanje; osveži se ob zagonu in pred uvozom/brisanjem, nikoli z manj sejami, razen pred uvozom/brisanjem).
 - `state = { version, sessions[], templates{}, bodyweight[], draft, settings, updatedAt }`
 - `session = { id, date, type, durationMin, rpe, bodyweight, exercises[], comment, startedAt, createdAt, updatedAt }`
 - `exercise = { id, name, canonical, kind, note, targetReps, sets[] }`; `kind` je `'strength'` (privzeto, manjkajoč = strength) ali `'cardio'`

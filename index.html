@@ -211,6 +211,8 @@ body.no-select{-webkit-user-select:none;user-select:none}
   border:0;padding:10px 12px;color:var(--txt);font-size:14px;cursor:pointer;
   border-bottom:1px solid var(--line)}
 .ac-list button:last-child{border-bottom:0}
+.ac-list .ac-sub{display:block;color:var(--muted);font-size:11px;font-weight:500;margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ac-list button:hover,.ac-list button:focus{background:var(--panel2)}
 
 /* ----- RPE ----- */
@@ -1770,6 +1772,141 @@ function barChart(data) {
 
 __M["lib/chart.js"] = { lineChart, barChart };
 }
+/* lib/exercises.js */
+{
+const { canonical } = __M["state/normalize.js"];
+/* =====================================================================
+ * lib/exercises.js — knjižnica vaj
+ *
+ * Angleška imena (tako jih uporabnik vpisuje), skupina in opis v
+ * slovenščini, da se vaja najde tudi po tem, KAJ dela ("zadnja rama",
+ * "zadnjica", "kabel"), ne samo po imenu. Vir resnice za ⇄ zamenjave
+ * ostaja ALTERNATIVES v schema.js; tukaj je opisni sloj.
+ *
+ * Polja: name, group (Prsa|Hrbet|Rame|Biceps|Triceps|Noge|Zadnjica|
+ * Meča|Trebuh|Podlaht|Kardio), eq (oprema), desc (SL), kind? ('cardio')
+ * ===================================================================== */
+
+const EXERCISE_LIBRARY = [
+  // Prsa
+  { name: 'Bench Press (Barbell)', group: 'Prsa', eq: 'štanga', desc: 'potisk s prsi leže, glavna vaja za moč prsi' },
+  { name: 'Bench Press (Dumbbell)', group: 'Prsa', eq: 'ročke', desc: 'potisk leže z ročkami, večji razpon giba' },
+  { name: 'Incline Bench Press (Dumbbell)', group: 'Prsa', eq: 'ročke', desc: 'potisk na poševni klopi, zgornji del prsi' },
+  { name: 'Incline Bench Press (Barbell)', group: 'Prsa', eq: 'štanga', desc: 'potisk na poševni klopi s štango' },
+  { name: 'Chest Press (Machine)', group: 'Prsa', eq: 'naprava', desc: 'potisk na napravi, varno za rame' },
+  { name: 'Dumbbell Fly (Flat)', group: 'Prsa', eq: 'ročke', desc: 'leteči gib leže, prsi v raztegu' },
+  { name: 'Low Cable Fly Crossovers', group: 'Prsa', eq: 'kabel', desc: 'križanje kablov od spodaj navzgor, prsi v krčenju' },
+  { name: 'Chest Fly (Machine)', group: 'Prsa', eq: 'naprava', desc: 'metuljček na napravi, izolacija prsi' },
+  { name: 'Dips', group: 'Prsa', eq: 'lastna teža', desc: 'sklece na bradlji, spodnji del prsi in triceps' },
+  { name: 'Push Up', group: 'Prsa', eq: 'lastna teža', desc: 'sklece, zaključna vaja za prsi' },
+  // Hrbet
+  { name: 'Pull Up', group: 'Hrbet', eq: 'lastna teža', desc: 'zgibi z nadprijemom, širina hrbta' },
+  { name: 'Chin Up', group: 'Hrbet', eq: 'lastna teža', desc: 'zgibi s podprijemom, več bicepsa' },
+  { name: 'Lat Pulldown (Cable)', group: 'Hrbet', eq: 'kabel', desc: 'vlek droga k prsim sede, latissimus' },
+  { name: 'Single Arm Lat Pulldown (Chest Supported)', group: 'Hrbet', eq: 'kabel', desc: 'enoročni vlek z zgornjega škripca, prsi na poševni klopi, cel razpon lata' },
+  { name: 'Single Arm Lat Pulldown (Cable)', group: 'Hrbet', eq: 'kabel', desc: 'enoročni vlek z zgornjega škripca sede' },
+  { name: 'Straight Arm Lat Pulldown (Cable)', group: 'Hrbet', eq: 'kabel', desc: 'potisk ravnih rok navzdol stoje, lat brez bicepsa' },
+  { name: 'Cable Pullover (Chest Supported, Rope)', group: 'Hrbet', eq: 'kabel', desc: 'pullover z vrvjo kleče ob poševni klopi, lat v polnem raztegu' },
+  { name: 'Bent Over Row (Barbell)', group: 'Hrbet', eq: 'štanga', desc: 'veslanje v predklonu, debelina hrbta' },
+  { name: 'Seated Cable Row', group: 'Hrbet', eq: 'kabel', desc: 'veslanje sede na spodnjem škripcu' },
+  { name: 'Single Arm Cable Row (Kneeling)', group: 'Hrbet', eq: 'kabel', desc: 'enoročno veslanje kleče ob klopi, poudarek na raztegu lata' },
+  { name: 'Dumbbell Row', group: 'Hrbet', eq: 'ročke', desc: 'enoročno veslanje z ročko ob klopi' },
+  { name: 'Chest Supported Row (Machine)', group: 'Hrbet', eq: 'naprava', desc: 'veslanje s prsmi na opori, brez obremenitve križa' },
+  { name: 'T-Bar Row', group: 'Hrbet', eq: 'štanga', desc: 'veslanje s T-drogom, sredina hrbta' },
+  { name: 'Inverted Row', group: 'Hrbet', eq: 'lastna teža', desc: 'veslanje leže pod drogom, lažja različica zgibov' },
+  { name: 'Face Pull', group: 'Hrbet', eq: 'kabel', desc: 'vlek vrvi k obrazu, zadnja rama in rotatorji' },
+  { name: 'Rear Delt Fly (Machine)', group: 'Rame', eq: 'naprava', desc: 'obratni metuljček, zadnja rama' },
+  { name: 'Rear Delt Fly (Dumbbell)', group: 'Rame', eq: 'ročke', desc: 'odmik rok v predklonu, zadnja rama' },
+  { name: 'Shrug (Dumbbell)', group: 'Hrbet', eq: 'ročke', desc: 'dvig ramen z ročkami, trapez' },
+  { name: 'Shrug (Barbell)', group: 'Hrbet', eq: 'štanga', desc: 'dvig ramen s štango, trapez' },
+  { name: 'Shrug (Cable)', group: 'Hrbet', eq: 'kabel', desc: 'dvig ramen na kablu, trapez' },
+  { name: 'Back Extension', group: 'Hrbet', eq: 'naprava', desc: 'izteg trupa na klopi, spodnji del hrbta in zadnjica' },
+  // Rame
+  { name: 'Seated Shoulder Press (Machine)', group: 'Rame', eq: 'naprava', desc: 'potisk nad glavo sede na napravi' },
+  { name: 'Shoulder Press (Dumbbell)', group: 'Rame', eq: 'ročke', desc: 'potisk nad glavo z ročkami' },
+  { name: 'Overhead Press (Barbell)', group: 'Rame', eq: 'štanga', desc: 'potisk nad glavo stoje s štango, moč ramen' },
+  { name: 'Arnold Press (Dumbbell)', group: 'Rame', eq: 'ročke', desc: 'potisk z obračanjem dlani, sprednja in stranska rama' },
+  { name: 'Seated Dumbbell Press (Knees)', group: 'Rame', eq: 'ročke', desc: 'potisk sede iz kolen, lahka varianta' },
+  { name: 'Lateral Raise (Dumbbell)', group: 'Rame', eq: 'ročke', desc: 'odmik rok vstran, stranska rama' },
+  { name: 'Lateral Raise (Cable)', group: 'Rame', eq: 'kabel', desc: 'odmik vstran na kablu, napetost cel gib' },
+  { name: 'Lateral Raise (Machine)', group: 'Rame', eq: 'naprava', desc: 'odmik vstran na napravi' },
+  { name: 'Upright Row (Cable)', group: 'Rame', eq: 'kabel', desc: 'vlek navzgor ob telesu, stranska rama in trapez' },
+  // Biceps
+  { name: 'EZ Bar Curl', group: 'Biceps', eq: 'EZ šipka', desc: 'upogib stoje z Z šipko, glavna vaja za biceps' },
+  { name: 'Preacher Curl (EZ Bar)', group: 'Biceps', eq: 'EZ šipka', desc: 'upogib na Scott klopi, biceps v skrajšanem položaju' },
+  { name: 'Cable Spider Curl (Seated)', group: 'Biceps', eq: 'kabel', desc: 'upogib sede v predklonu z zgornjega škripca, vrh krčenja' },
+  { name: 'Incline Dumbbell Curl', group: 'Biceps', eq: 'ročke', desc: 'upogib na poševni klopi, biceps v raztegu' },
+  { name: 'Bicep Curl (Dumbbell)', group: 'Biceps', eq: 'ročke', desc: 'upogib z ročkami stoje' },
+  { name: 'Hammer Curl (Dumbbell)', group: 'Biceps', eq: 'ročke', desc: 'čekič, brachialis in podlaht' },
+  { name: 'Cable Curl (EZ Bar)', group: 'Biceps', eq: 'kabel', desc: 'upogib na spodnjem škripcu' },
+  { name: 'Reverse Curl (EZ Bar)', group: 'Podlaht', eq: 'EZ šipka', desc: 'upogib z nadprijemom, podlaht' },
+  { name: 'Wrist Curl', group: 'Podlaht', eq: 'ročke', desc: 'upogib zapestja, podlaht in prijem' },
+  // Triceps
+  { name: 'Triceps Extension (Cable)', group: 'Triceps', eq: 'kabel', desc: 'potisk navzdol na kablu' },
+  { name: 'Overhead Triceps Extension (Cable)', group: 'Triceps', eq: 'kabel', desc: 'izteg nad glavo, dolga glava tricepsa' },
+  { name: 'Skull Crusher (EZ Bar)', group: 'Triceps', eq: 'EZ šipka', desc: 'potisk iz čela leže' },
+  { name: 'Triceps Kickback (Cable)', group: 'Triceps', eq: 'kabel', desc: 'izteg nazaj v predklonu' },
+  { name: 'Bench Dips', group: 'Triceps', eq: 'lastna teža', desc: 'sklece na klopci za triceps' },
+  // Noge
+  { name: 'Squat (Barbell)', group: 'Noge', eq: 'štanga', desc: 'počep s štango, glavna vaja za noge' },
+  { name: 'Leg Press (Machine)', group: 'Noge', eq: 'naprava', desc: 'potisk nog na napravi' },
+  { name: 'Hack Squat (Machine)', group: 'Noge', eq: 'naprava', desc: 'počep na napravi, stegna' },
+  { name: 'Goblet Squat (Dumbbell)', group: 'Noge', eq: 'ročke', desc: 'počep z ročko pred prsmi' },
+  { name: 'Sumo Squat (Dumbbell)', group: 'Noge', eq: 'ročke', desc: 'široki počep, notranja stegna in zadnjica' },
+  { name: 'Bulgarian Split Squat (Dumbbell)', group: 'Noge', eq: 'ročke', desc: 'enonožni počep z zadnjo nogo na klopi' },
+  { name: 'Step-up (Dumbbell)', group: 'Noge', eq: 'ročke', desc: 'stopanje na klop, enonožno' },
+  { name: 'Leg Extension (Machine)', group: 'Noge', eq: 'naprava', desc: 'izteg kolena, sprednja stegna' },
+  { name: 'Sissy Squat', group: 'Noge', eq: 'lastna teža', desc: 'počep z nagibom nazaj, sprednja stegna v raztegu' },
+  { name: 'Lying Leg Curl (Machine)', group: 'Noge', eq: 'naprava', desc: 'upogib kolena leže, zadnja stegna' },
+  { name: 'Seated Leg Curl (Machine)', group: 'Noge', eq: 'naprava', desc: 'upogib kolena sede, zadnja stegna v raztegu' },
+  { name: 'Glute Ham Raise', group: 'Noge', eq: 'naprava', desc: 'dvig trupa s koleni, zadnja stegna in zadnjica' },
+  { name: 'Romanian Deadlift (Barbell)', group: 'Noge', eq: 'štanga', desc: 'romunski mrtvi dvig, zadnja stegna in zadnjica' },
+  { name: 'Romanian Deadlift (Dumbbell)', group: 'Noge', eq: 'ročke', desc: 'romunski mrtvi dvig z ročkami' },
+  // Zadnjica
+  { name: 'Hip Thrust (Barbell)', group: 'Zadnjica', eq: 'štanga', desc: 'potisk bokov s hrbtom na klopi' },
+  { name: 'Glute Bridge', group: 'Zadnjica', eq: 'lastna teža', desc: 'most, dvig bokov leže' },
+  { name: 'Reverse Hyper', group: 'Zadnjica', eq: 'naprava', desc: 'dvig nog leže na klopi, zadnjica brez obremenitve kolena' },
+  { name: 'Cable Kickback', group: 'Zadnjica', eq: 'kabel', desc: 'izteg noge nazaj na kablu' },
+  { name: 'Hip Abduction (Machine)', group: 'Zadnjica', eq: 'naprava', desc: 'odmik nog, stranska zadnjica' },
+  // Meča
+  { name: 'Standing Calf Raise (Smith)', group: 'Meča', eq: 'Smith', desc: 'dvig na prste stoje' },
+  { name: 'Seated Calf Raise', group: 'Meča', eq: 'naprava', desc: 'dvig na prste sede, soleus' },
+  { name: 'Calf Press (Leg Press)', group: 'Meča', eq: 'naprava', desc: 'dvig na prste na leg pressu' },
+  { name: 'Tibialis Raise (Seated, Kettlebell)', group: 'Meča', eq: 'kettlebell', desc: 'dvig stopala s kettlebellom, sprednja golen, stabilnost kolena' },
+  { name: 'Tibialis Raise (Wall)', group: 'Meča', eq: 'lastna teža', desc: 'dvig stopal s hrbtom ob steni, sprednja golen' },
+  // Trebuh
+  { name: 'Cable Crunch', group: 'Trebuh', eq: 'kabel', desc: 'upogib trupa kleče na kablu, z obremenitvijo' },
+  { name: 'Reach-Up Crunch (Bench)', group: 'Trebuh', eq: 'lastna teža', desc: 'upogib leže z iztegnjenimi rokami proti stropu, zgornji trebuh' },
+  { name: 'Reverse Crunch (Bench, Hip Raise)', group: 'Trebuh', eq: 'lastna teža', desc: 'dvig bokov leže na klopi, spodnji trebuh' },
+  { name: 'Hanging Leg Raise', group: 'Trebuh', eq: 'drog', desc: 'dvig iztegnjenih nog iz visenja' },
+  { name: 'Hanging Knee Raise', group: 'Trebuh', eq: 'drog', desc: 'dvig kolen iz visenja, lažja različica' },
+  { name: 'Hanging Stomach Vacuum', group: 'Trebuh', eq: 'drog', desc: 'vakuum v visenju, prečna trebušna mišica, zadrževanje v sekundah' },
+  { name: 'Stomach Vacuum (Standing)', group: 'Trebuh', eq: 'lastna teža', desc: 'vakuum stoje, zadrževanje v sekundah' },
+  { name: 'Decline Sit-up', group: 'Trebuh', eq: 'klop', desc: 'dvig trupa na poševni klopi' },
+  { name: 'Plank', group: 'Trebuh', eq: 'lastna teža', desc: 'deska, zadrževanje v sekundah' },
+  // Kardio
+  { name: 'Treadmill (Incline Walk)', group: 'Kardio', eq: 'tekalna steza', desc: 'hoja v klanec', kind: 'cardio' },
+  { name: 'Elliptical', group: 'Kardio', eq: 'eliptični stroj', desc: 'eliptični stroj (AirCross)', kind: 'cardio' },
+  { name: 'Stationary Bike', group: 'Kardio', eq: 'kolo', desc: 'sobno kolo', kind: 'cardio' },
+  { name: 'Stair Climber', group: 'Kardio', eq: 'stopnice', desc: 'stopnice', kind: 'cardio' },
+];
+
+const LIB_BY_CANON = new Map(EXERCISE_LIBRARY.map(e => [canonical(e.name), e]));
+
+/** Library entry for a name, or null. */
+function libraryEntry(name) { return LIB_BY_CANON.get(canonical(name)) || null; }
+
+/** Extra searchable words for a name: group + equipment + description (canonical). */
+function librarySearchText(name) {
+  const e = libraryEntry(name);
+  return e ? canonical(`${e.group} ${e.eq} ${e.desc}`) : '';
+}
+
+/** Distinct groups in display order. */
+const LIBRARY_GROUPS = ['Prsa', 'Hrbet', 'Rame', 'Biceps', 'Triceps', 'Podlaht', 'Noge', 'Zadnjica', 'Meča', 'Trebuh', 'Kardio'];
+
+__M["lib/exercises.js"] = { EXERCISE_LIBRARY, LIBRARY_GROUPS, libraryEntry, librarySearchText };
+}
 /* lib/autocomplete.js */
 {
 /* =====================================================================
@@ -1781,6 +1918,7 @@ __M["lib/chart.js"] = { lineChart, barChart };
  * ===================================================================== */
 
 const { matchTier, canonical } = __M["state/normalize.js"];
+const { EXERCISE_LIBRARY, libraryEntry, librarySearchText } = __M["lib/exercises.js"];
 const { esc } = __M["lib/dom.js"];
 
 /**
@@ -1814,6 +1952,14 @@ function buildCandidates(sessions, programNames = []) {
     cur.name = pn.name; // program spelling wins over historical variants
     map.set(c, cur);
   }
+  // Library: every known exercise is offered, with its description searchable.
+  for (const le of EXERCISE_LIBRARY) {
+    const c = canonical(le.name);
+    const cur = map.get(c) || { name: le.name, canonical: c, kind: le.kind === 'cardio' ? 'cardio' : 'strength', count: 0, lastUsed: '' };
+    cur.library = true;
+    if (!cur.program) cur.name = le.name;
+    map.set(c, cur);
+  }
   return Array.from(map.values())
     .sort((a, b) => b.lastUsed.localeCompare(a.lastUsed));
 }
@@ -1826,7 +1972,12 @@ function rankCandidates(query, candidates, limit = 6) {
   const q = canonical(query);
   const scored = [];
   for (const c of candidates) {
-    const tier = matchTier(q, c.canonical);
+    let tier = matchTier(q, c.canonical);
+    if (tier > 8 && q.length >= 3) {
+      // no name match → try group / equipment / description ("zadnja rama", "kabel")
+      const txt = librarySearchText(c.name);
+      if (txt && q.split(' ').every(w => txt.includes(w))) tier = 4;
+    }
     if (tier > 8) continue;
     scored.push({ c, tier });
   }
@@ -1855,7 +2006,11 @@ function attachAutocomplete(input, candidates, onPick) {
     if (!hits.length) return;
     list = document.createElement('div');
     list.className = 'ac-list';
-    list.innerHTML = hits.map(n => `<button type="button" data-pick="${esc(n)}">${esc(n)}</button>`).join('');
+    list.innerHTML = hits.map(n => {
+      const le = libraryEntry(n);
+      const sub = le ? `<span class="ac-sub">${esc(le.group)} · ${esc(le.desc)}</span>` : '';
+      return `<button type="button" data-pick="${esc(n)}">${esc(n)}${sub}</button>`;
+    }).join('');
     list.addEventListener('mousedown', e => {
       // mousedown so it fires before the input blur
       const btn = e.target.closest('button');
