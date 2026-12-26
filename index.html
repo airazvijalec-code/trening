@@ -152,13 +152,20 @@ main{max-width:560px;margin:0 auto;padding:16px}
 .ex-block .ex-hint{color:var(--muted);font-size:11px;margin-top:-4px;margin-bottom:6px}
 
 /* set rows */
-.set-row{display:grid;grid-template-columns:22px 46px 1fr 1fr 34px 26px;gap:6px;
-  align-items:center;margin-bottom:6px}
+.set-row{display:grid;grid-template-columns:20px 48px 1fr 1.75fr 44px 22px;gap:5px;
+  align-items:center;margin-bottom:8px}
 .set-row .prev{color:var(--dim);font-size:12px;text-align:center;font-weight:600;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:transparent;border:0;
+  padding:0;height:40px;border-radius:8px;cursor:pointer}
+.set-row .prev.has:active{background:var(--panel3);color:var(--txt)}
+.set-row .wcell{display:flex;align-items:center;gap:3px;min-width:0}
+.set-row .wcell input{flex:1;min-width:0}
+.set-row .step{width:26px;height:40px;flex:none;background:var(--panel3);border:1px solid var(--line);
+  border-radius:8px;color:var(--txt);font-size:17px;font-weight:700;padding:0;cursor:pointer;line-height:1}
+.set-row .step:active{border-color:var(--accent);color:var(--accent)}
 .set-row input::placeholder{color:var(--ghost);opacity:1;font-weight:600}
 .set-row.head{margin-bottom:4px}
-.set-row.cardio{grid-template-columns:22px 1fr 1fr 1fr 1fr 34px 26px}
+.set-row.cardio{grid-template-columns:20px 1fr 1fr 1fr 1fr 44px 22px}
 .set-row.cardio input{font-size:14px;padding:6px 0}
 .ex-block.cardio{border-left:3px solid var(--good)}
 .kind-tag{font-size:10px;font-weight:800;color:var(--good);border:1px solid var(--good);border-radius:6px;padding:1px 5px;letter-spacing:.04em;flex:none}
@@ -170,12 +177,12 @@ main{max-width:560px;margin:0 auto;padding:16px}
 .set-row.head div{color:var(--muted);font-size:10px;text-align:center;
   text-transform:uppercase;letter-spacing:.04em;font-weight:700}
 .set-row .idx{color:var(--muted);font-size:12px;text-align:center;font-weight:700}
-.set-row input{padding:6px 2px;text-align:center;font-weight:600;font-size:15px;width:100%;min-width:0}
+.set-row input{padding:0 2px;height:40px;text-align:center;font-weight:600;font-size:16px;width:100%;min-width:0}
 .set-row .x{background:transparent;border:0;color:var(--dim);cursor:pointer;
   font-size:18px;padding:0;text-align:center}
 .set-row .done-btn{background:var(--panel3);border:1px solid var(--line);
-  border-radius:8px;color:var(--muted);cursor:pointer;font-size:14px;font-weight:700;
-  padding:0;height:34px}
+  border-radius:10px;color:var(--muted);cursor:pointer;font-size:18px;font-weight:700;
+  padding:0;height:44px;width:44px}
 .set-row .done-btn[data-done="true"]{background:var(--good);border-color:var(--good);color:#fff}
 .set-row.set-done input{opacity:.6}
 
@@ -2136,11 +2143,18 @@ function render(container, session, candidates, prIdx, opts, onChange) {
         return `
         <div class="set-row ${st.done?'set-done':''}" data-set="${i}-${j}">
           <div class="idx">${j+1}</div>
-          <div class="prev" title="zadnjič">${prevLabel}</div>
+          <button type="button" class="prev ${hasPrev?'has':''}" data-prev-fill="${i}-${j}"
+            data-reps="${hasPrev && pv.reps !== '' && pv.reps != null ? pv.reps : ''}"
+            data-weight="${hasPrev && pv.weight !== '' && pv.weight != null ? pv.weight : ''}"
+            title="${hasPrev ? 'Prepiši zadnje vrednosti' : 'ni prejšnje'}">${prevLabel}</button>
           <input type="number" inputmode="numeric" data-set-bind="${i}-${j}-reps"
             value="${st.reps ?? ''}" placeholder="${esc(phR)}">
-          <input type="number" inputmode="decimal" step="0.5" data-set-bind="${i}-${j}-weight"
-            value="${st.weight ?? ''}" placeholder="${esc(phW)}">
+          <div class="wcell">
+            <button type="button" class="step" data-step="${i}-${j}-dn" title="−2,5 kg">−</button>
+            <input type="number" inputmode="decimal" step="0.5" data-set-bind="${i}-${j}-weight"
+              value="${st.weight ?? ''}" placeholder="${esc(phW)}">
+            <button type="button" class="step" data-step="${i}-${j}-up" title="+2,5 kg">+</button>
+          </div>
           <button class="done-btn" data-set-done="${i}-${j}" data-done="${st.done}"
             title="Označi serijo kot opravljeno">${st.done?'✓':'•'}</button>
           <button class="x" data-set-del="${i}-${j}" title="Izbriši serijo">×</button>
@@ -2223,6 +2237,19 @@ function renderCardioBlock(ex, i, session, opts) {
       <textarea data-bind="ex-note-${i}" placeholder="Opomba (npr. hoja, kolo, počutje)">${esc(ex.note||'')}</textarea>
     </div>
   </div>`;
+}
+
+/** Short, quiet click on ✓ (the rest timer has its own louder beep). */
+function tick() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'square'; o.frequency.value = 1200; g.gain.value = 0.0001;
+    o.connect(g); g.connect(ctx.destination); o.start();
+    g.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.07);
+    setTimeout(() => { o.stop(); ctx.close(); }, 120);
+  } catch (e) { /* ignore */ }
 }
 
 /** Bottom sheet listing swap alternatives; onPick({name, kind}). */
@@ -2368,6 +2395,40 @@ function bind(container, session, candidates, prIdx, opts, onChange) {
     });
   });
 
+  /* "Prej" tap → copy last session's reps/weight into this set */
+  container.querySelectorAll('[data-prev-fill]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const [iS, jS] = btn.dataset.prevFill.split('-');
+      const i = +iS, j = +jS;
+      const st = session.exercises[i].sets[j];
+      const r = btn.dataset.reps, w = btn.dataset.weight;
+      if (r === '' && w === '') return;
+      if (r !== '') st.reps = Number(r);
+      if (w !== '') st.weight = Number(w);
+      const rIn = container.querySelector(`[data-set-bind="${i}-${j}-reps"]`);
+      const wIn = container.querySelector(`[data-set-bind="${i}-${j}-weight"]`);
+      if (rIn && r !== '') rIn.value = r;
+      if (wIn && w !== '') wIn.value = w;
+      touch();
+    });
+  });
+
+  /* ± 2.5 kg steppers (start from the placeholder = last time, if empty) */
+  container.querySelectorAll('[data-step]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const [iS, jS, dir] = btn.dataset.step.split('-');
+      const i = +iS, j = +jS;
+      const inp = container.querySelector(`[data-set-bind="${i}-${j}-weight"]`);
+      if (!inp) return;
+      let cur = inp.value !== '' ? Number(inp.value) : Number(inp.placeholder);
+      if (!isFinite(cur)) cur = 0;
+      const next = Math.max(0, Math.round((cur + (dir === 'up' ? 2.5 : -2.5)) * 2) / 2);
+      inp.value = next;
+      session.exercises[i].sets[j].weight = next;
+      touch();
+    });
+  });
+
   /* set add */
   container.querySelectorAll('[data-set-add]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -2403,6 +2464,10 @@ function bind(container, session, candidates, prIdx, opts, onChange) {
       s.done = !s.done;
       touch();
 
+      if (s.done) {
+        if (opts.timerHaptic !== false && navigator.vibrate) navigator.vibrate(30);
+        if (opts.timerSound !== false) tick();
+      }
       if (isCardio(session.exercises[i])) {
         // no PR / rest timer for cardio — just the visual toggle below
       } else if (s.done) {
