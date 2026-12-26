@@ -11,14 +11,14 @@ Poleg nje so v korenu samo datoteke, ki jih PWA nujno rabi kot ločene: `sw.js` 
 | Modul | Odgovornost |
 |---|---|
 | `state/normalize.js` | kanonična imena vaj (lowercase, brez šumnikov), Levenshtein fuzzy match |
-| `state/schema.js` | schema v4 (v4 = enkratna združitev starih imen vaj prek `LEGACY_NAME_MAP`), migracije, `uid()`, kardio helperji (`isCardio`, `setHasData`, `cardioKm`), vgrajeni programi `BUILTIN_PROGRAMS` (`alen` = 6-dnevni PPL, `mirela` = celo telo 3+1); aktivni program določi namestitvena povezava `index.html?p=<ključ>` (glej `main.js`) |
+| `state/schema.js` | schema v4 (v4 = enkratna združitev starih imen vaj prek `LEGACY_NAME_MAP`), migracije, `uid()`, kardio helperji (`isCardio`, `setHasData`, `cardioKm`), `ALTERNATIVES` + `alternativesFor()` (zamenjave za gumb ⇄ v treningu), vgrajeni programi `BUILTIN_PROGRAMS` (`alen` = 6-dnevni PPL, `mirela` = celo telo 3+1); aktivni program določi namestitvena povezava `index.html?p=<ključ>` (glej `main.js`) |
 | `state/store.js` | `Store` — edini vir resnice; autosave v localStorage (300 ms debounce); sync scheduling (2 s); `mergeStates` (last-write-wins po seji); varovalke: pred vsakim zapisom združi novejše stanje druge odprte kopije (`_absorbNewer`), ob vrnitvi v ospredje `refreshFromStorage()`, varnostna kopija `KEYS.BACKUP` (`_backup` se nikoli ne skrči, `restoreBackup`), `connectGist(id)` |
 | `sync/gist.js` | backup v zaseben GitHub Gist (PAT s scope `gist`, datoteka `trening.json`) |
 | `lib/dom.js` | `esc`, `toast`, `confirm2`, `debounce`, datumi sl-SI |
 | `lib/onerm.js` | e1RM (Epley/Brzycki/Lombardi — mediana) |
 | `lib/chart.js` | inline SVG line/bar grafi (500×200) |
 | `lib/autocomplete.js`, `lib/pr.js`, `lib/timer.js` | predlogi imen vaj, PR detekcija, rest timer |
-| `views/*` | home, new, active (editor seje), history, detail, progress, report, settings, pr_flash |
+| `views/*` | home, new, active (editor seje; gumb ⇄ odpre `openSwapSheet` z zamenjavami iz `ALTERNATIVES`), history, detail, progress, report, settings, pr_flash |
 | `main.js` | router (in-memory, brez URL), draft banner, sync badge, `init()`, registracija SW, `?p=` → KEYS.PROGRAM + izbira `manifest-<ključ>.json` |
 | `sw.js` (ločena datoteka) | offline: aplikacija cache-first + osvežitev v ozadju, GitHub API samo mreža, Google Fonts cache-first; cache `trening-vN` — `VERSION` dvigni, ko spremeniš `APP_SHELL` |
 
