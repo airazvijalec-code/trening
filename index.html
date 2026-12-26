@@ -986,8 +986,62 @@ function alternativesFor(name) {
   return list.map(a => Array.isArray(a) ? { name: a[0], kind: a[1] || 'strength' } : { name: a, kind: 'strength' });
 }
 
+/* Alen od 27. 12. 2026: zgornji/spodnji del 4× na teden (A = moč 6–8,
+ * B = hipertrofija 10–15) + hoja vsak dan. Nastalo iz analize okt–dec:
+ * 2–4 seje/teden na 6-dnevnem PPL so rotacijo razbile, izolacije na
+ * koncu 70-minutnih sej so padale, kardio je izginil. PPL ostane
+ * dosegljiv kot program 'ppl' (index.html?p=ppl). */
+const WALK = ['Treadmill (Incline Walk)', 1, '15 min · 10-15 % · 4-5 km/h', 'cardio'];
+const UPPER_LOWER_ALEN = [
+  { name: 'Zgornji A', group: 'Upper', exercises: [
+    ['Bench Press (Barbell)', 4, '6-8'],
+    ['Bent Over Row (Barbell)', 4, '6-8'],
+    ['Seated Shoulder Press (Machine)', 3, '8-10'],
+    ['Lat Pulldown (Cable)', 3, '10-12'],
+    ['Lateral Raise (Dumbbell)', 3, '12-15'],
+    ['EZ Bar Curl', 2, '10'],
+    ['Triceps Extension (Cable)', 2, '10'],
+    WALK,
+  ]},
+  { name: 'Spodnji A', group: 'Lower', exercises: [
+    ['Squat (Barbell)', 4, '6-8'],
+    ['Romanian Deadlift (Barbell)', 3, '8-10'],
+    ['Leg Press (Machine)', 3, '10-12'],
+    ['Lying Leg Curl (Machine)', 3, '12'],
+    ['Standing Calf Raise (Smith)', 3, '12-15'],
+    ['Cable Crunch', 3, '15'],
+    ['Hanging Stomach Vacuum', 3, '15-20 s'],
+    WALK,
+  ]},
+  { name: 'Zgornji B', group: 'Upper', exercises: [
+    ['Incline Bench Press (Dumbbell)', 3, '8-12'],
+    ['Dumbbell Fly (Flat)', 2, '10-12'],
+    ['Pull Up', 3, 'max'],
+    ['Single Arm Cable Row (Kneeling)', 3, '10-12 / roko'],
+    ['Shoulder Press (Dumbbell)', 3, '10-12'],
+    ['Face Pull', 3, '15'],
+    ['Preacher Curl (EZ Bar)', 2, '10'],
+    ['Overhead Triceps Extension (Cable)', 2, '10'],
+    WALK,
+  ]},
+  { name: 'Spodnji B', group: 'Lower', exercises: [
+    ['Leg Press (Machine)', 4, '12-15'],
+    ['Reverse Hyper', 3, '12-15'],
+    ['Leg Extension (Machine)', 3, '15'],
+    ['Seated Calf Raise', 3, '20'],
+    ['Tibialis Raise (Seated, Kettlebell)', 3, '15-20 / nogo'],
+    ['Reach-Up Crunch (Bench)', 3, '15'],
+    ['Reverse Crunch (Bench, Hip Raise)', 3, '12'],
+    WALK,
+  ]},
+  { name: 'Hoja', group: 'Walk', rest: true, exercises: [
+    ['Treadmill (Incline Walk)', 1, '30-45 min · 10-15 % · 4-5 km/h', 'cardio'],
+  ]},
+];
+
 const BUILTIN_PROGRAMS = {
-  alen:   { label: 'Alen',   title: '6-dnevni Push / Pull / Legs', templates: PPL_ALEN },
+  alen:   { label: 'Alen',   title: 'Zgornji / spodnji 4 dni + hoja', templates: UPPER_LOWER_ALEN },
+  ppl:    { label: 'Alen (PPL)', title: '6-dnevni Push / Pull / Legs', templates: PPL_ALEN },
   mirela: { label: 'Mirela', title: 'Celo telo 3 + 1 (zadnjica)', templates: FULLBODY_MIRELA },
 };
 
@@ -3167,7 +3221,7 @@ function render(container, router) {
 
   /* Built-in program for this device */
   let html = `<div class="card"><h2>${esc(builtinProgramTitle())}</h2><div class="tpl-grid">`;
-  const GROUP_COLOR = { Push: '#ff5722', Pull: '#3b82f6', Legs: '#22c55e', Full: '#a78bfa', Glute: '#ec4899' };
+  const GROUP_COLOR = { Push: '#ff5722', Pull: '#3b82f6', Legs: '#22c55e', Full: '#a78bfa', Glute: '#ec4899', Upper: '#3b82f6', Lower: '#22c55e', Walk: '#f59e0b' };
   TPL.forEach((t, i) => {
     const setCount = t.exercises.reduce((a, e) => a + (e[3] === 'cardio' ? 0 : e[1]), 0);
     const col = GROUP_COLOR[t.group] || 'var(--accent)';
